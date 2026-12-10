@@ -1,0 +1,14 @@
+# Versões fixadas para o endpoint (Python 3.12 / torch 2.13 da imagem base).
+diffusers==0.43.0
+transformers==5.27.0
+accelerate>=1.11.0
+huggingface_hub>=1.32.0
+hf_transfer>=0.1.9
+safetensors>=0.8.0
+sentencepiece>=0.2.0
+protobuf>=5.28
+pillow>=11.0
+runpod==2.4.1
+
+# Necessário apenas para QWEN_QUANTIZATION=fp8 (transformer em float8).
+torchao>=0.15.0

@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# saídas locais
+outputs/
+models/
+*.png
+*.jpg
+*.jpeg
+
+# segredos
+.env
+.env.*
+!.env.example
+*.key

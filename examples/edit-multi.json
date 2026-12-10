@@ -1,0 +1,13 @@
+{
+  "input": {
+    "mode": "edit",
+    "prompt": "Put the penguin and the cat at a game show called \"Qwen Edit Plus Games\".",
+    "images": [
+      "https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/diffusers/grumpy.jpg",
+      "https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/diffusers/peng.png"
+    ],
+    "resolution": 1024,
+    "true_cfg_scale": 1.0,
+    "seed": 7
+  }
+}

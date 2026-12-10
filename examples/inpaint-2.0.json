@@ -1,0 +1,11 @@
+{
+  "input": {
+    "mode": "inpaint",
+    "prompt": "a yellow cat sitting on a park bench, high resolution",
+    "image": "https://raw.githubusercontent.com/CompVis/latent-diffusion/main/data/inpainting_examples/overture-creations-5sI6fQgYIuo.png",
+    "mask": "https://raw.githubusercontent.com/CompVis/latent-diffusion/main/data/inpainting_examples/overture-creations-5sI6fQgYIuo_mask.png",
+    "strength": 0.9,
+    "num_inference_steps": 40,
+    "seed": 42
+  }
+}

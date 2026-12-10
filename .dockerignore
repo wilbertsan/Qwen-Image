@@ -1,0 +1,13 @@
+.git
+.gitignore
+.github
+.venv
+__pycache__
+*.pyc
+*.png
+*.jpg
+*.jpeg
+*.mp4
+outputs
+models
+tests/__pycache__

@@ -1,0 +1,10 @@
+{
+  "input": {
+    "mode": "img2img",
+    "prompt": "cat wizard, gandalf, lord of the rings, detailed, fantasy, cute, adorable, Pixar, Disney",
+    "image": "https://raw.githubusercontent.com/CompVis/stable-diffusion/main/assets/stable-samples/img2img/sketch-mountains-input.jpg",
+    "strength": 0.8,
+    "num_inference_steps": 40,
+    "seed": 42
+  }
+}

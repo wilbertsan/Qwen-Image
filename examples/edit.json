@@ -1,0 +1,10 @@
+{
+  "input": {
+    "mode": "edit",
+    "prompt": "Create a photorealistic photograph of the motor yacht from the input sketch, sailing on open sea, in full side profile, calm deep-blue sea, clear sky.",
+    "image": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/main/assets/turbo-boat-input.png",
+    "resolution": 1024,
+    "true_cfg_scale": 1.0,
+    "seed": 20261009
+  }
+}
