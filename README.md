@@ -99,29 +99,43 @@ O handler também acha o cache do Hugging Face
 (`/runpod-volume/huggingface-cache/hub/models--Qwen--Qwen-Image-2.1-Turbo/snapshots/*`)
 e aceita `QWEN21_DIR` (ou `QWEN_TEXT_DIR` / `QWEN_EDIT_DIR` no 2.0).
 
-## Passo 2 — imagem Docker
+## Passo 2 — deploy pelo GitHub (recomendado)
 
-O workflow publica em `ghcr.io/wilbertsan/qwen-image:main` a cada push.
+O RunPod constrói a imagem a partir do `Dockerfile` do repositório e a guarda no
+registry dele. Não precisa de GHCR nem de credencial de registry.
+
+1. **Autorize o RunPod no GitHub**: console do RunPod → *Settings → Connections
+   → GitHub → Connect* → escolha `wilbertsan/Qwen-Image`.
+2. **Serverless → New Endpoint → Import Git Repository** → selecione o repo.
+3. **Branch**: `main` · **Dockerfile Path**: `Dockerfile` → *Next*.
+4. Preencha as configurações da seção abaixo e clique em **Deploy Endpoint**.
+5. Acompanhe em **Builds** (Pending → Building → Uploading → Testing → Completed).
+
+Limites do builder do RunPod:
+
+| Limite | Valor | Impacto aqui |
+| ------ | ----- | ------------ |
+| Docker build | **30 min** | o build local leva ~8 min (base + pip), deve caber |
+| Build total | 160 min | — |
+| Tamanho da imagem | 80 GB | a imagem tem ~12 GB |
+| Imagem base privada | não suportada | a nossa (`pytorch/pytorch`) é pública |
+| GPU durante o build | não suportada | não precisamos |
+
+> **Atualizações exigem release**: um `git push` não atualiza o endpoint. Crie
+> uma *Release* no GitHub (tag `v1`, `v2`...) para o RunPod reconstruir. Também
+> é possível reverter para um build anterior na aba **Builds**.
+
+### Alternativa — usar uma imagem própria
 
 ```bash
-make build          # docker build -t ghcr.io/wilbertsan/qwen-image:main .
+make build    # docker build -t ghcr.io/wilbertsan/qwen-image:main .
 make push
 ```
 
-Para o RunPod puxar imagem privada, registre a credencial do GHCR em
-*Settings → Container Registry Auth*, ou torne o pacote público.
+Aí o template usa a imagem `ghcr.io/wilbertsan/qwen-image:main`; para pacote
+privado, registre a credencial em *Settings → Container Registry Auth*.
 
-## Passo 3 — template e endpoint
-
-**Template** (*Templates → New*):
-
-| Campo | Valor |
-| ----- | ----- |
-| Container image | `ghcr.io/wilbertsan/qwen-image:main` |
-| Container disk | `50 GB` |
-| Network volume | 50 GB (ou 160 GB), montado em `/runpod-volume` |
-| Expose HTTP ports | nenhuma |
-| Docker command | vazio |
+## Passo 3 — configuração do endpoint
 
 Variáveis de ambiente:
 
@@ -137,11 +151,14 @@ Variáveis de ambiente:
 > Com 2.1 não há offload por padrão: 33 GB cabem em 48 GB. Em GPU de 24 GB use
 > `QWEN_QUANTIZATION=int8` e `QWEN_OFFLOAD=cpu`.
 
-**Endpoint** (*Serverless → New Endpoint*):
+Configurações no **New Endpoint**:
 
 | Campo | Valor |
 | ----- | ----- |
+| Endpoint type | **Queue** |
 | GPU | **A40 48 GB** ou **L40S 48 GB** |
+| Container disk | `50 GB` |
+| Network volume | o volume de 50 GB do Passo 1 (monta em `/runpod-volume`) |
 | Min / Max workers | `0 / 2` |
 | Idle timeout | `5 s` |
 | Execution timeout | `900 s` |
