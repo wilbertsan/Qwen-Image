@@ -146,9 +146,13 @@ def _hf_snapshot(repo_id: str) -> Path | None:
     found: list[Path] = []
     for hub in HF_HUB_DIRS:
         snapshots = hub / slug / "snapshots"
-        if not snapshots.is_dir():
+        try:
+            if not snapshots.is_dir():
+                continue
+            found.extend(p for p in snapshots.iterdir() if p.is_dir())
+        except OSError:
+            # cache inacessível (ex.: /root sem permissão): tenta o próximo
             continue
-        found.extend(p for p in snapshots.iterdir() if p.is_dir())
     found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     for candidate in found:
         if _is_diffusers_dir(candidate):
@@ -666,6 +670,8 @@ def handler(job):
     if data.get("warmup"):
         try:
             _, loaded = get_pipeline(mode)
+        except FileNotFoundError as exc:
+            return _error(str(exc))
         except Exception:
             return _error("falha no warmup:\n" + traceback.format_exc()[-4000:])
         return {
@@ -704,6 +710,8 @@ def handler(job):
     loaded_now = False
     try:
         pipe, loaded_now = get_pipeline(mode)
+    except FileNotFoundError as exc:
+        return _error(str(exc))
     except Exception:
         return _error("falha ao carregar o pipeline:\n" + traceback.format_exc()[-4000:])
 

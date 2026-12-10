@@ -1,9 +1,5 @@
 {
   "input": {
-    "prompt": "A red apple on a wooden table, soft window light, shallow depth of field",
-    "resolution": 1024,
-    "aspect_ratio": "1:1",
-    "true_cfg_scale": 1.0,
-    "seed": 42
+    "health": true
   }
 }

@@ -230,6 +230,10 @@ Resposta (resumida):
 | `image` / `images` | str/list | — | URL, data URI ou base64 (1–3) |
 | `warmup` / `health` | bool | false | sem inferência |
 
+> `test_input.json` na raiz é um `health` de propósito: o RunPod usa esse arquivo
+> no teste automático do build, que roda sem GPU e sem o volume. Para gerar de
+> verdade use `examples/text2image.json`.
+
 No 2.0 continuam valendo `num_inference_steps` (50), `true_cfg_scale` (4.0),
 `strength` e `mask` para `img2img`/`inpaint`.
 
