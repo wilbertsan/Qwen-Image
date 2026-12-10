@@ -74,7 +74,8 @@ handler.py                  endpoint (família 2.1 e 2.0, health, warmup)
 Dockerfile                  pesos embutidos em /workspace/models (~42 GB)
 Dockerfile.volume           variante slim p/ network volume (~12 GB)
 requirements.txt            diffusers 0.43, transformers 5.27, runpod 2.4
-scripts/download_models.py  baixa os pesos para o network volume
+scripts/download_models.py  baixa os pesos (build da imagem ou volume)
+scripts/generate.py         cliente: chama o endpoint e salva o PNG local
 examples/*.json             payloads prontos
 tests/test_handler.py       18 testes offline (torch CPU, sem pesos)
 .github/workflows/docker.yml build + push para o GHCR na main
@@ -224,6 +225,43 @@ Resposta (resumida):
   "image_path": "/runpod-volume/outputs/x.png"
 }
 ```
+
+## Cliente Python (gerar e salvar a imagem)
+
+O RunPod **não devolve arquivo**: o handler publica a imagem em base64 no
+`output`. O `image_path` é do disco do worker (`/workspace/outputs/...`) e não é
+acessível por fora. O cliente `scripts/generate.py` já faz tudo:
+
+```bash
+export RUNPOD_API_KEY=...
+python scripts/generate.py "a red apple on a wooden table" -o ./outputs
+python scripts/generate.py "turn it into a watercolor" --image foto.jpg --aspect-ratio 4:3
+python scripts/generate.py "cyberpunk city" --num-images 2 --seed -1
+```
+
+Saída: `outputs/qwen-20261210-193000-s42.png` (ou `-0`, `-1` para várias) e um
+resumo com tamanho, passos, seed e tempos.
+
+O mínimo, sem o script:
+
+```python
+import base64, requests
+
+r = requests.post(
+    "https://api.runpod.ai/v2/<ENDPOINT_ID>/runsync",
+    headers={"Authorization": "Bearer <API_KEY>", "Content-Type": "application/json"},
+    json={"input": {"prompt": "a red apple on a wooden table"}},
+    timeout=600,
+).json()
+
+if r["status"] == "COMPLETED":
+    out = r["output"]
+    open("imagem.png", "wb").write(base64.b64decode(out["image_base64"]))
+```
+
+> O `/runsync` espera só ~100 s; se o job continuar, ele responde `IN_QUEUE` com
+> o `id`. Nesse caso faça polling em `GET /v2/<ENDPOINT_ID>/status/<id>` até
+> `COMPLETED` — é o que o `generate.py` faz. Use `/run` para jobs longos.
 
 ## Parâmetros
 
