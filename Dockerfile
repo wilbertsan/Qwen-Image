@@ -19,13 +19,23 @@ COPY requirements.txt ./
 # A imagem base é "externally managed" (PEP 668); dentro do container é seguro.
 RUN pip install --no-cache-dir --break-system-packages -r requirements.txt
 
+# ---------------------------------------------------------------------------
+# Pesos embutidos na imagem (sem network volume), no mesmo layout do LTX-2:
+#   /workspace/models/Qwen-Image-2.1-Turbo/
+#
+# Esta camada vem ANTES do código de propósito: mudanças em handler.py não
+# obrigam a baixar os 30 GB de novo no rebuild.
+# ---------------------------------------------------------------------------
+ENV MODEL_ROOT=/workspace/models
+
+COPY scripts/download_models.py /tmp/download_models.py
+RUN python /tmp/download_models.py --root /workspace/models --which turbo \
+    && rm -rf /root/.cache/huggingface /tmp/download_models.py
+
 COPY . .
 
-# O volume do RunPod é montado em /runpod-volume. Os modelos precisam estar
-# lá antes do primeiro job (scripts/download_models.py).
-ENV HF_HOME=/runpod-volume/huggingface-cache \
-    MODEL_ROOT=/runpod-volume/models \
-    OUTPUT_DIR=/runpod-volume/outputs \
+ENV HF_HOME=/workspace/hf-cache \
+    OUTPUT_DIR=/workspace/outputs \
     QWEN_MODEL=2.1-turbo \
     QWEN_QUANTIZATION=none \
     QWEN_ALLOW_DOWNLOAD=0

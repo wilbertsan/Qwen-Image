@@ -71,7 +71,8 @@ Se você quiser mesmo os ~13 GB do Q4_K_M, o caminho é um endpoint **ComfyUI**
 
 ```
 handler.py                  endpoint (família 2.1 e 2.0, health, warmup)
-Dockerfile                  pytorch 2.13 / CUDA 12.6
+Dockerfile                  pesos embutidos em /workspace/models (~42 GB)
+Dockerfile.volume           variante slim p/ network volume (~12 GB)
 requirements.txt            diffusers 0.43, transformers 5.27, runpod 2.4
 scripts/download_models.py  baixa os pesos para o network volume
 examples/*.json             payloads prontos
@@ -79,25 +80,27 @@ tests/test_handler.py       18 testes offline (torch CPU, sem pesos)
 .github/workflows/docker.yml build + push para o GHCR na main
 ```
 
-## Passo 1 — network volume e modelos
+## Passo 1 — nada a preparar (pesos na imagem)
 
-1. Crie um **network volume de 50 GB** (só 2.1) ou **160 GB** (2.1 + 2.0) no
-   RunPod, no mesmo datacenter da GPU.
-2. Suba um pod temporário com o volume em `/runpod-volume` e rode:
+Igual ao LTX-2, mas com os pesos no **disco do container**. O `Dockerfile` da
+raiz baixa o `Qwen-Image-2.1-Turbo` durante o build para
+`/workspace/models/Qwen-Image-2.1-Turbo` (`MODEL_ROOT=/workspace/models`).
+**Não usa network volume.**
 
-```bash
-python scripts/download_models.py --which turbo   # 30 GB
+- A camada dos modelos vem **antes** do `COPY . .`: mudar `handler.py` não baixa
+  os 30 GB de novo.
+- Imagem final ~42 GB (limite do RunPod: 80 GB) → **container disk 60 GB**.
+- O build precisa caber em **30 min**. Se estourar, use `Dockerfile.volume`
+  (seção *Alternativa*) ou uma imagem própria num registry.
+
+Layout dentro da imagem:
+
+```
+/workspace/models/Qwen-Image-2.1-Turbo/model_index.json
 ```
 
-Layout esperado:
-
-```
-/runpod-volume/models/Qwen-Image-2.1-Turbo/model_index.json
-```
-
-O handler também acha o cache do Hugging Face
-(`/runpod-volume/huggingface-cache/hub/models--Qwen--Qwen-Image-2.1-Turbo/snapshots/*`)
-e aceita `QWEN21_DIR` (ou `QWEN_TEXT_DIR` / `QWEN_EDIT_DIR` no 2.0).
+O handler também aceita `/models`, `/runpod-volume/models`, o cache do Hugging
+Face e `QWEN21_DIR` (ou `QWEN_TEXT_DIR` / `QWEN_EDIT_DIR` no 2.0).
 
 ## Passo 2 — deploy pelo GitHub (recomendado)
 
@@ -115,9 +118,9 @@ Limites do builder do RunPod:
 
 | Limite | Valor | Impacto aqui |
 | ------ | ----- | ------------ |
-| Docker build | **30 min** | o build local leva ~8 min (base + pip), deve caber |
+| Docker build | **30 min** | base + pip + 30 GB de pesos (~15 min estimado) |
 | Build total | 160 min | — |
-| Tamanho da imagem | 80 GB | a imagem tem ~12 GB |
+| Tamanho da imagem | 80 GB | a imagem tem ~42 GB com os pesos |
 | Imagem base privada | não suportada | a nossa (`pytorch/pytorch`) é pública |
 | GPU durante o build | não suportada | não precisamos |
 
@@ -125,7 +128,18 @@ Limites do builder do RunPod:
 > uma *Release* no GitHub (tag `v1`, `v2`...) para o RunPod reconstruir. Também
 > é possível reverter para um build anterior na aba **Builds**.
 
-### Alternativa — usar uma imagem própria
+### Alternativa — network volume (imagem slim)
+
+Se o build de 30 GB não couber no limite, use `Dockerfile.volume` e um network
+volume:
+
+1. Crie um volume de **50 GB** no mesmo datacenter da GPU.
+2. Suba um pod temporário com o volume em `/runpod-volume` e rode
+   `python scripts/download_models.py --which turbo`.
+3. No import do GitHub, use **Dockerfile Path**: `Dockerfile.volume`.
+4. Adicione o volume ao endpoint e suba o container disk para 50 GB.
+
+### Alternativa — imagem própria
 
 ```bash
 make build    # docker build -t ghcr.io/wilbertsan/qwen-image:main .
@@ -157,8 +171,8 @@ Configurações no **New Endpoint**:
 | ----- | ----- |
 | Endpoint type | **Queue** |
 | GPU | **A40 48 GB** ou **L40S 48 GB** |
-| Container disk | `50 GB` |
-| Network volume | o volume de 50 GB do Passo 1 (monta em `/runpod-volume`) |
+| Container disk | `60 GB` (imagem ~42 GB + folga) |
+| Network volume | **nenhum** |
 | Min / Max workers | `0 / 2` |
 | Idle timeout | `5 s` |
 | Execution timeout | `900 s` |
