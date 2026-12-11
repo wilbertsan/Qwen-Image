@@ -21,22 +21,26 @@ RUN pip install --no-cache-dir --break-system-packages -r requirements.txt
 
 # ---------------------------------------------------------------------------
 # Pesos embutidos na imagem (sem network volume), no mesmo layout do LTX-2:
-#   /workspace/models/Qwen-Image-2.1-Turbo/
+#   /workspace/models/Qwen-Image/          (20B, texto→imagem)
+#
+# Só o repo de texto: 53,7 GB. Com a base (~12 GB) a imagem fica ~66 GB, dentro
+# do limite de 80 GB do RunPod. O Edit-2509 (53,8 GB) não cabe aqui.
 #
 # Esta camada vem ANTES do código de propósito: mudanças em handler.py não
-# obrigam a baixar os 30 GB de novo no rebuild.
+# obrigam a baixar os 54 GB de novo no rebuild.
 # ---------------------------------------------------------------------------
 ENV MODEL_ROOT=/workspace/models
 
 COPY scripts/download_models.py /tmp/download_models.py
-RUN python /tmp/download_models.py --root /workspace/models --which turbo \
+RUN python /tmp/download_models.py --root /workspace/models --which text \
     && rm -rf /root/.cache/huggingface /tmp/download_models.py
 
 COPY . .
 
 ENV HF_HOME=/workspace/hf-cache \
     OUTPUT_DIR=/workspace/outputs \
-    QWEN_MODEL=2.1-turbo \
+    QWEN_MODEL=2.0 \
+    QWEN_ALLOWED_MODES=text2image,img2img,inpaint \
     QWEN_QUANTIZATION=none \
     QWEN_ALLOW_DOWNLOAD=0
 

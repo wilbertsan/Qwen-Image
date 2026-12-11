@@ -126,6 +126,12 @@ MODE_ALIASES = {
 MODES_21 = {"text2image", "edit"}
 MODES_20 = {"text2image", "img2img", "inpaint", "edit"}
 
+# Restringe os modos deste endpoint (ex.: "text2image,img2img,inpaint" quando
+# o repo do Edit nao esta disponivel). Vazio = todos os modos da familia.
+ALLOWED_MODES = {
+    part.strip() for part in os.getenv("QWEN_ALLOWED_MODES", "").split(",") if part.strip()
+} or None
+
 HF_HUB_DIRS = [
     Path(os.getenv("HF_HOME", "/runpod-volume/huggingface-cache")) / "hub",
     Path("/runpod-volume/huggingface-cache/hub"),
@@ -477,6 +483,12 @@ def _normalize_mode(data: dict) -> str:
             f"Disponiveis: {', '.join(sorted(allowed))}. "
             "Use QWEN_MODEL=2.0 para img2img/inpaint."
         )
+
+    if ALLOWED_MODES is not None and mode not in ALLOWED_MODES:
+        raise ValueError(
+            f"mode {mode!r} desativado neste endpoint (QWEN_ALLOWED_MODES). "
+            f"Use: {', '.join(sorted(ALLOWED_MODES))}."
+        )
     return mode
 
 
@@ -563,6 +575,7 @@ def _health() -> dict:
         "allow_download": ALLOW_DOWNLOAD,
         "loaded_pipelines": list(_PIPELINES),
         "modes": sorted(MODES_21 if FAMILY == "2.1" else MODES_20),
+        "enabled_modes": sorted(ALLOWED_MODES) if ALLOWED_MODES else None,
     }
 
 

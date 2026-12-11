@@ -2,9 +2,9 @@
   "input": {
     "mode": "text2image",
     "prompt": "A coffee shop entrance features a chalkboard sign reading \"Qwen Coffee $2 per cup\", with a neon light beside it. Ultra HD, 4K, cinematic composition.",
-    "resolution": 1024,
     "aspect_ratio": "16:9",
-    "true_cfg_scale": 1.0,
+    "num_inference_steps": 50,
+    "true_cfg_scale": 4.0,
     "seed": 42
   }
 }

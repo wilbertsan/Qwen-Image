@@ -2,111 +2,90 @@
 
 Endpoint para RunPod Serverless no mesmo padrão do [LTX-2](../LTX-2): um
 `handler.py` que carrega o modelo uma vez por worker, reaproveita entre jobs e
-publica o resultado no network volume.
+publica o resultado no disco do container (ou network volume).
 
-**Modelo padrão: `Qwen/Qwen-Image-2.1-Turbo`** — 7B, 30 GB, 8 passos, um único
-pipeline para texto→imagem **e** edição.
+**Modelo padrão: `Qwen/Qwen-Image` (20B, Apache 2.0)** — texto→imagem, com
+`img2img` e `inpaint` usando os mesmos pesos. **Edição não está incluída**: o
+`Qwen-Image-Edit-2509` é outro repo de 53,8 GB e não cabe junto no limite de
+80 GB da imagem.
 
 ## Tamanhos (números reais dos repos)
 
 | Modelo | transformer | text encoder | VAE | Total |
 | ------ | ----------: | -----------: | --: | ----: |
-| **Qwen-Image-2.1-Turbo (7B)** | 13,25 GB | 16,33 GB | 0,63 GB | **30,3 GB** |
-| Qwen-Image (20B) | 38,05 GB | 15,45 GB | 0,24 GB | 53,7 GB |
-| Qwen-Image-Edit-2509 (20B) | 38,05 GB | 15,45 GB | 0,24 GB | 53,8 GB |
-
-Comparação com o projeto anterior (Qwen-Image 20B + Edit): **107,5 GB → 30,3 GB**.
+| **Qwen-Image 20B (padrão)** | 38,05 GB | 15,45 GB | 0,24 GB | **53,7 GB** |
+| Qwen-Image-Edit-2509 (edição) | 38,05 GB | 15,45 GB | 0,24 GB | 53,8 GB |
+| Qwen-Image-2.1-Turbo (7B) | 13,25 GB | 16,33 GB | 0,63 GB | 30,3 GB |
 
 | Configuração | Disco | VRAM |
 | ------------ | ----: | ---: |
-| **2.1-Turbo bf16 (padrão)** | **30 GB** | ~33 GB → cabe em 48 GB **sem offload** |
-| 2.1-Turbo + `QWEN_QUANTIZATION=int8` | ~24 GB | ~24 GB (roda em 24–48 GB) |
-| 2.0 texto+edição (legado) | 107 GB | ~40 GB com offload |
+| **20B bf16 + `QWEN_OFFLOAD=cpu` (padrão)** | **53,7 GB** | ~40 GB → cabe em 48 GB |
+| 20B bf16 tudo residente | 53,7 GB | ~54 GB → só 80 GB |
+| 20B + `QWEN_QUANTIZATION=int8` | ~34 GB | ~35 GB |
+| 2.1-Turbo bf16 (opcional) | 30,3 GB | ~33 GB, sem offload |
 
-### Sobre o repo `abenzerps/Qwen-Image-2.1-Turbo-Quantized`
-
-Ele **não é um checkpoint diffusers**: é um pacote de quantizações para
-**ComfyUI** (tags `comfyui-gguf`, `mlx`). Conteúdo relevante:
-
-| Arquivo | Tamanho | Carregável aqui? |
-| ------- | ------: | ---------------- |
-| `qwen-image-2.1-turbo-Q8_0.gguf` | 7,16 GB | só via ComfyUI-GGUF |
-| `qwen-image-2.1-turbo-Q4_K_M.gguf` | 4,12 GB | só via ComfyUI-GGUF |
-| `qwen-image-2.1-turbo-fp8.safetensors` | 6,64 GB | tensores com nomes do diffusers, mas layout **fp8 escalado** (`scale_weight`) do ComfyUI |
-| `qwen-image-2.1-turbo-int8_convrot.safetensors` | 6,76 GB | formato `convrot` do ComfyUI |
-| `text_encoders/qwen3vl_8b_int8_convrot.safetensors` | 8,71 GB | formato `convrot` do ComfyUI |
-| `vae/qwen_image_2.1_vae_bf16.safetensors` | 0,63 GB | — |
-
-Ou seja: o mínimo dele (~16,5 GB = Q8 + text encoder int8 + VAE) exige rodar
-**ComfyUI**, não o `from_pretrained` do diffusers. E o ganho sobre o caminho
-oficial é pequeno:
-
-- usar o 2.1-Turbo oficial **já** corta 107 GB → **30 GB**;
-- `QWEN_QUANTIZATION=int8` corta o transformer em tempo de carga (13,25 → ~7 GB)
-  sem precisar desses arquivos, resultando em **~24 GB** — praticamente o mesmo
-  que o pacote Q8 (23,8 GB com o text encoder bf16).
-
-Se você quiser mesmo os ~13 GB do Q4_K_M, o caminho é um endpoint **ComfyUI**
-(projeto separado). Para este handler, a rota recomendada é 2.1-Turbo oficial.
+A imagem padrão tem ~66 GB (base ~12 GB + 53,7 GB de pesos), dentro do limite de
+80 GB do RunPod → **container disk 80 GB**.
 
 ## Modos
 
-`QWEN_MODEL=2.1-turbo` (default) — um pipeline, dois modos:
+`QWEN_MODEL=2.0` (padrão) — todos usam `Qwen/Qwen-Image`:
 
-| `mode` | Uso |
-| ------ | --- |
-| `text2image` | texto → imagem |
-| `edit` | 1 a 3 imagens de referência + prompt |
+| `mode` | Pipeline | Disponível |
+| ------ | -------- | ---------- |
+| `text2image` | `QwenImagePipeline` | ✅ |
+| `img2img` | `QwenImageImg2ImgPipeline` | ✅ |
+| `inpaint` | `QwenImageInpaintPipeline` | ✅ (exige `mask`) |
+| `edit` | `QwenImageEditPlusPipeline` | ❌ precisa do repo Edit-2509 |
 
-`QWEN_MODEL=2.0` (legado, 20B):
+`QWEN_ALLOWED_MODES=text2image,img2img,inpaint` já vem definido no Dockerfile:
+se alguém pedir `edit`, o handler responde com erro claro em vez de tentar
+baixar um modelo que não existe.
 
-| `mode` | Pipeline |
-| ------ | -------- |
-| `text2image` | `QwenImagePipeline` |
-| `img2img` | `QwenImageImg2ImgPipeline` |
-| `inpaint` | `QwenImageInpaintPipeline` |
-| `edit` | `QwenImageEditPlusPipeline` |
+`QWEN_MODEL=2.1-turbo` (opcional) usa `Qwen/Qwen-Image-2.1-Turbo` (7B, 8 passos)
+com `text2image` e `edit` no mesmo pipeline — mas aí os pesos são outros; use a
+variante com volume/cache descrita abaixo.
 
 ## Estrutura
 
 ```
-handler.py                  endpoint (família 2.1 e 2.0, health, warmup)
-Dockerfile                  pesos embutidos em /workspace/models (~42 GB)
-Dockerfile.volume           variante slim p/ network volume (~12 GB)
+handler.py                  endpoint (famílias 2.0 e 2.1, health, warmup)
+Dockerfile                  pesos 20B embutidos em /workspace/models (~66 GB)
+Dockerfile.volume           variante slim (~12 GB) p/ volume ou cached model
 requirements.txt            diffusers 0.43, transformers 5.27, runpod 2.4
 scripts/download_models.py  baixa os pesos (build da imagem ou volume)
 scripts/generate.py         cliente: chama o endpoint e salva o PNG local
 examples/*.json             payloads prontos
-tests/test_handler.py       18 testes offline (torch CPU, sem pesos)
-.github/workflows/docker.yml build + push para o GHCR na main
+tests/test_handler.py       19 testes offline (torch CPU, sem pesos)
+tests/test_client.py        8 testes do cliente
+test_input.json             health check do teste de build do RunPod
+.github/workflows/docker.yml build + push p/ GHCR (precisa escopo `workflow`)
 ```
 
 ## Passo 1 — nada a preparar (pesos na imagem)
 
-Igual ao LTX-2, mas com os pesos no **disco do container**. O `Dockerfile` da
-raiz baixa o `Qwen-Image-2.1-Turbo` durante o build para
-`/workspace/models/Qwen-Image-2.1-Turbo` (`MODEL_ROOT=/workspace/models`).
+O `Dockerfile` da raiz baixa o `Qwen/Qwen-Image` durante o build para
+`/workspace/models/Qwen-Image` (`MODEL_ROOT=/workspace/models`).
 **Não usa network volume.**
 
-- A camada dos modelos vem **antes** do `COPY . .`: mudar `handler.py` não baixa
-  os 30 GB de novo.
-- Imagem final ~42 GB (limite do RunPod: 80 GB) → **container disk 60 GB**.
-- O build precisa caber em **30 min**. Se estourar, use `Dockerfile.volume`
-  (seção *Alternativa*) ou uma imagem própria num registry.
+- A camada dos modelos vem **antes** do `COPY . .`: mudar o código não baixa os
+  54 GB de novo.
+- **Atenção ao tempo**: são 54 GB. O builder do RunPod tem **limite de 30 min**
+  de `docker build`. Se estourar, use o *cached model* (recomendado, abaixo).
 
 Layout dentro da imagem:
 
 ```
-/workspace/models/Qwen-Image-2.1-Turbo/model_index.json
+/workspace/models/Qwen-Image/model_index.json
 ```
 
 O handler também aceita `/models`, `/runpod-volume/models`, o cache do Hugging
-Face e `QWEN21_DIR` (ou `QWEN_TEXT_DIR` / `QWEN_EDIT_DIR` no 2.0).
+Face e `QWEN_TEXT_DIR` (2.0) / `QWEN21_DIR` (2.1).
 
-## Passo 2 — deploy pelo GitHub (recomendado)
+## Passo 2 — deploy pelo GitHub
 
 O RunPod constrói a imagem a partir do `Dockerfile` do repositório e a guarda no
-registry dele. Não precisa de GHCR nem de credencial de registry.
+registry dele.
 
 1. **Autorize o RunPod no GitHub**: console do RunPod → *Settings → Connections
    → GitHub → Connect* → escolha `wilbertsan/Qwen-Image`.
@@ -115,76 +94,73 @@ registry dele. Não precisa de GHCR nem de credencial de registry.
 4. Preencha as configurações da seção abaixo e clique em **Deploy Endpoint**.
 5. Acompanhe em **Builds** (Pending → Building → Uploading → Testing → Completed).
 
-Limites do builder do RunPod:
+Limites do builder:
 
 | Limite | Valor | Impacto aqui |
 | ------ | ----- | ------------ |
-| Docker build | **30 min** | base + pip + 30 GB de pesos (~15 min estimado) |
+| Docker build | **30 min** | 54 GB de pesos — risco real |
 | Build total | 160 min | — |
-| Tamanho da imagem | 80 GB | a imagem tem ~42 GB com os pesos |
-| Imagem base privada | não suportada | a nossa (`pytorch/pytorch`) é pública |
+| Tamanho da imagem | 80 GB | ~66 GB |
+| Imagem base privada | não suportada | a nossa é pública |
 | GPU durante o build | não suportada | não precisamos |
 
 > **Atualizações exigem release**: um `git push` não atualiza o endpoint. Crie
-> uma *Release* no GitHub (tag `v1`, `v2`...) para o RunPod reconstruir. Também
-> é possível reverter para um build anterior na aba **Builds**.
+> uma *Release* no GitHub para o RunPod reconstruir.
 
-### Alternativa — network volume (imagem slim)
+### Recomendado: cached model (sem volume, build de 12 GB)
 
-Se o build de 30 GB não couber no limite, use `Dockerfile.volume` e um network
-volume:
+Como agora só há **um** modelo (o limite do cached model é 1 por endpoint), este
+é o caminho mais rápido e barato — sem baixar 54 GB em cada build:
 
-1. Crie um volume de **50 GB** no mesmo datacenter da GPU.
-2. Suba um pod temporário com o volume em `/runpod-volume` e rode
-   `python scripts/download_models.py --which turbo`.
-3. No import do GitHub, use **Dockerfile Path**: `Dockerfile.volume`.
-4. Adicione o volume ao endpoint e suba o container disk para 50 GB.
+1. **Dockerfile Path**: `Dockerfile.volume` (imagem slim, ~12 GB).
+2. No campo **Model** do endpoint: `Qwen/Qwen-Image`.
+3. Sem network volume. Container disk `30 GB`.
 
-### Alternativa — imagem própria
+O RunPod monta o snapshot em
+`/runpod-volume/huggingface-cache/hub/models--Qwen--Qwen-Image/snapshots/<hash>/`,
+que o handler já detecta.
 
-```bash
-make build    # docker build -t ghcr.io/wilbertsan/qwen-image:main .
-make push
-```
+### Alternativa — network volume (os dois modelos)
 
-Aí o template usa a imagem `ghcr.io/wilbertsan/qwen-image:main`; para pacote
-privado, registre a credencial em *Settings → Container Registry Auth*.
+Para ter texto **e** edição num endpoint só, use um volume de **160 GB**:
+
+1. Crie o volume no mesmo datacenter da GPU.
+2. Num pod temporário com o volume em `/runpod-volume`, rode
+   `python scripts/download_models.py --which all`.
+3. Import com **Dockerfile Path**: `Dockerfile.volume` e `QWEN_MODEL=2.0`.
+4. Adicione o volume ao endpoint.
 
 ## Passo 3 — configuração do endpoint
-
-Variáveis de ambiente:
-
-| Variável | Valor | Para quê |
-| -------- | ----- | -------- |
-| `QWEN_MODEL` | `2.1-turbo` | família do modelo |
-| `QWEN_QUANTIZATION` | `none` (ou `int8` em 24 GB) | menos VRAM |
-| `QWEN_OFFLOAD` | *(vazio)* → `none` no 2.1 | mantém tudo na GPU |
-| `QWEN_TORCH_COMPILE` | `0` (ou `1` após validar) | +velocidade |
-| `QWEN_ALLOW_DOWNLOAD` | `0` | falha rápido se faltar modelo |
-| `QWEN_MAX_CACHED` | `1` | pipelines vivos no worker |
-
-> Com 2.1 não há offload por padrão: 33 GB cabem em 48 GB. Em GPU de 24 GB use
-> `QWEN_QUANTIZATION=int8` e `QWEN_OFFLOAD=cpu`.
-
-Configurações no **New Endpoint**:
 
 | Campo | Valor |
 | ----- | ----- |
 | Endpoint type | **Queue** |
 | GPU | **A40 48 GB** ou **L40S 48 GB** |
-| Container disk | `60 GB` (imagem ~42 GB + folga) |
-| Network volume | **nenhum** |
+| Container disk | `80 GB` (imagem padrão) ou `30 GB` (cached model) |
+| Network volume | nenhum (padrão) |
 | Min / Max workers | `0 / 2` |
 | Idle timeout | `5 s` |
 | Execution timeout | `900 s` |
 | FlashBoot | ligado |
+
+Variáveis de ambiente:
+
+| Variável | Valor | Para quê |
+| -------- | ----- | -------- |
+| `QWEN_MODEL` | `2.0` | família (20B) |
+| `QWEN_ALLOWED_MODES` | `text2image,img2img,inpaint` | sem edição |
+| `QWEN_OFFLOAD` | *(vazio)* → `cpu` no 2.0 | 53,7 GB não cabe residente em 48 GB |
+| `QWEN_QUANTIZATION` | `none` (ou `int8`) | menos VRAM |
+| `QWEN_TORCH_COMPILE` | `0` (ou `1` após validar) | +velocidade |
+| `QWEN_ALLOW_DOWNLOAD` | `0` | falha rápido se faltar modelo |
+| `QWEN_MAX_CACHED` | `1` | pipelines vivos |
 
 Aqueça o worker depois de criar:
 
 ```bash
 curl -X POST "https://api.runpod.ai/v2/$ENDPOINT_ID/runsync" \
   -H "Authorization: Bearer $RUNPOD_API_KEY" -H "Content-Type: application/json" \
-  -d '{"input": {"prompt": "warmup", "warmup": true}}'
+  -d '{"input": {"health": true}}'
 ```
 
 ## Como chamar
@@ -199,7 +175,7 @@ curl -s -X POST "https://api.runpod.ai/v2/$ENDPOINT_ID/runsync" \
   -d @examples/text2image.json | jq .
 ```
 
-Assíncrono:
+Assíncrono (recomendado — 50 passos):
 
 ```bash
 id=$(curl -s -X POST "https://api.runpod.ai/v2/$ENDPOINT_ID/run" \
@@ -215,32 +191,29 @@ Resposta (resumida):
 ```json
 {
   "status": "success",
-  "family": "2.1",
+  "family": "2.0",
   "mode": "text2image",
-  "width": 1024, "height": 1024,
-  "num_inference_steps": 8,
-  "generation_seconds": 11.4,
-  "images": [{"index": 0, "base64": "iVBOR...", "path": "/runpod-volume/outputs/x.png"}],
+  "width": 1664, "height": 928,
+  "num_inference_steps": 50,
+  "generation_seconds": 42.1,
+  "images": [{"index": 0, "base64": "iVBOR...", "path": "/workspace/outputs/x.png"}],
   "image_base64": "iVBOR...",
-  "image_path": "/runpod-volume/outputs/x.png"
+  "image_path": "/workspace/outputs/x.png"
 }
 ```
 
 ## Cliente Python (gerar e salvar a imagem)
 
-O RunPod **não devolve arquivo**: o handler publica a imagem em base64 no
-`output`. O `image_path` é do disco do worker (`/workspace/outputs/...`) e não é
-acessível por fora. O cliente `scripts/generate.py` já faz tudo:
+O RunPod **não devolve arquivo**: a imagem vem em base64 no `output`. O
+`image_path` é do disco do worker. Use o cliente incluído:
 
 ```bash
 export RUNPOD_API_KEY=...
 python scripts/generate.py "a red apple on a wooden table" -o ./outputs
-python scripts/generate.py "turn it into a watercolor" --image foto.jpg --aspect-ratio 4:3
-python scripts/generate.py "cyberpunk city" --num-images 2 --seed -1
+python scripts/generate.py "cyberpunk city" --aspect-ratio 16:9 --num-images 2
 ```
 
-Saída: `outputs/qwen-20261210-193000-s42.png` (ou `-0`, `-1` para várias) e um
-resumo com tamanho, passos, seed e tempos.
+Saída: `outputs/qwen-20261210-193000-s42.png` e resumo de tempo/tamanho.
 
 O mínimo, sem o script:
 
@@ -259,42 +232,40 @@ if r["status"] == "COMPLETED":
     open("imagem.png", "wb").write(base64.b64decode(out["image_base64"]))
 ```
 
-> O `/runsync` espera só ~100 s; se o job continuar, ele responde `IN_QUEUE` com
-> o `id`. Nesse caso faça polling em `GET /v2/<ENDPOINT_ID>/status/<id>` até
-> `COMPLETED` — é o que o `generate.py` faz. Use `/run` para jobs longos.
+> O `/runsync` espera ~100 s; se o job continuar, ele responde `IN_QUEUE` com o
+> `id`. Faça polling em `GET /v2/<ENDPOINT_ID>/status/<id>` até `COMPLETED`.
 
 ## Parâmetros
 
-| Campo | Tipo | Default (2.1) | Observação |
+| Campo | Tipo | Default (2.0) | Observação |
 | ----- | ---- | ------------- | ---------- |
-| `mode` | str | `auto` | `text2image`, `edit`; `auto` usa `edit` se vier imagem |
+| `mode` | str | `auto` | `text2image`, `img2img`, `inpaint` |
 | `prompt` | str | — | obrigatório |
-| `resolution` | int | 1024 | lado menor da imagem (2.1) |
-| `aspect_ratio` | str | — | `1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3` |
-| `width` / `height` | int | — | sobrescreve o preset (múltiplos de 16) |
-| `output_resolution` | int | 1024 | resolução base da edição |
-| `true_cfg_scale` | float | **1.0** | no 2.1 o padrão é sem CFG |
-| `num_inference_steps` | int | **8** | no 2.1 o cronograma salvo manda; use `sigmas` para trocar |
-| `sigmas` | list | — | cronograma customizado (avançado) |
-| `use_kv_cache` | bool | true | cache de contexto do 2.1 |
+| `negative_prompt` | str | `" "` | `" "` desliga o CFG |
+| `aspect_ratio` | str | `1:1` | `1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3` |
+| `width` / `height` | int | 1328 | múltiplos de 16 |
+| `num_inference_steps` | int | **50** | 1–100 |
+| `true_cfg_scale` | float | **4.0** | 0–20 |
 | `seed` | int | 42 | `-1` = aleatório |
 | `num_images_per_prompt` | int | 1 | 1–4 |
-| `image` / `images` | str/list | — | URL, data URI ou base64 (1–3) |
+| `image` | str | — | `img2img` / `inpaint` |
+| `mask` | str | — | `inpaint` |
+| `strength` | float | 0.6 | `img2img` / `inpaint` |
 | `warmup` / `health` | bool | false | sem inferência |
 
-> `test_input.json` na raiz é um `health` de propósito: o RunPod usa esse arquivo
-> no teste automático do build, que roda sem GPU e sem o volume. Para gerar de
-> verdade use `examples/text2image.json`.
+No `QWEN_MODEL=2.1-turbo` valem `resolution`, `sigmas`, `use_kv_cache`, 8 passos
+e CFG 1.0 (ver `examples/edit-2.1.json`).
 
-No 2.0 continuam valendo `num_inference_steps` (50), `true_cfg_scale` (4.0),
-`strength` e `mask` para `img2img`/`inpaint`.
+> `test_input.json` na raiz é um `health` de propósito: o RunPod usa esse arquivo
+> no teste automático do build, que roda sem GPU e sem o volume.
 
 ## Ajustes de memória
 
 ```bash
-QWEN_QUANTIZATION=int8    # transformer 13 GB -> ~7 GB (qualquer GPU)
+QWEN_QUANTIZATION=int8    # transformer 38 GB -> ~19 GB (qualquer GPU)
 QWEN_QUANTIZATION=fp8     # idem, exige sm_89+ (L40S/4090/H100); A40 é sm_86
-QWEN_OFFLOAD=cpu          # 33 GB -> ~17 GB de pico, mais lento
+QWEN_OFFLOAD=cpu          # padrão no 2.0: pico ~40 GB
+QWEN_OFFLOAD=sequential   # pico ~22 GB, bem mais lento
 QWEN_TORCH_COMPILE=1      # +velocidade, primeiro job mais lento
 ```
 
@@ -313,21 +284,21 @@ python -m venv .venv
 
 | Sintoma | Correção |
 | ------- | -------- |
-| `Modelo do Qwen-Image (...) nao encontrado` | `python scripts/download_models.py --which turbo` |
-| `mode 'img2img' nao existe no Qwen-Image 2.1` | use `mode: edit` ou `QWEN_MODEL=2.0` |
-| `CUDA OOM` | `QWEN_QUANTIZATION=int8`, `QWEN_OFFLOAD=cpu` ou `resolution: 768` |
+| `Modelo do Qwen-Image (...) nao encontrado` | `python scripts/download_models.py --which text` |
+| `mode 'edit' desativado neste endpoint` | esperado: edição exige o repo Edit-2509 (volume) ou `QWEN_MODEL=2.1-turbo` |
+| `CUDA OOM` | `QWEN_QUANTIZATION=int8`, `QWEN_OFFLOAD=sequential` ou `width/height` menores |
 | erro no `fp8` na A40 | A40 é sm_86; use `int8` |
-| primeiro job lento | carrega 30 GB do volume; use `warmup` |
-| resposta grande | `RETURN_BASE64=0` e leia `/runpod-volume/outputs` |
+| build passa dos 30 min | use `Dockerfile.volume` + cached model `Qwen/Qwen-Image` |
+| primeiro job lento | carrega 54 GB; use `health`/`warmup` antes |
+| resposta grande | `RETURN_BASE64=0` e leia `/workspace/outputs` |
 | `401/403` no GHCR | registre a credencial do registry no RunPod |
 
 ## Licença
 
-O `Qwen-Image-2.1-Turbo` usa a **Qwen Research License** (não Apache 2.0).
-Para uso comercial, confira os termos no repo do modelo. O Qwen-Image 2.0 é
-Apache 2.0.
+`Qwen/Qwen-Image` é **Apache 2.0**. (O `Qwen-Image-2.1-Turbo`, se usado, tem a
+Qwen Research License.)
 
 ## Segurança
 
-- Nunca versione `RUNPOD_API_KEY`, `HF_TOKEN` ou `.env` (cobertos pelo `.gitignore`).
-- Pesos ficam no volume, não na imagem Docker.
+- Nunca versione `RUNPOD_API_KEY`, `HF_TOKEN` ou `.env`.
+- Pesos ficam no disco do container (ou volume), não no Git.

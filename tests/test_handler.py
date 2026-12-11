@@ -193,6 +193,14 @@ def test_20_multiple_images(stub, family_20):
     assert payload["seed"] >= 0
 
 
+def test_allowed_modes_blocks_edit(monkeypatch):
+    monkeypatch.setattr(handler, "FAMILY", "2.0")
+    monkeypatch.setattr(handler, "ALLOWED_MODES", {"text2image", "img2img", "inpaint"})
+    with pytest.raises(ValueError, match="desativado"):
+        handler._normalize_mode({"mode": "edit"})
+    assert handler._normalize_mode({"mode": "inpaint"}) == "inpaint"
+
+
 def test_20_img2img_requires_image(stub, family_20):
     payload = handler.handler({"input": {"mode": "img2img", "prompt": "x"}})
     assert payload["status"] == "error"

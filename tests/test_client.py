@@ -25,21 +25,32 @@ def _png_b64() -> str:
 
 def test_build_payload_text2image():
     args = SimpleNamespace(
-        prompt="a cat", resolution=1024, cfg=1.0, seed=42, num_images=2,
+        prompt="a cat", resolution=1024, cfg=1.0, steps=50, seed=42, num_images=2,
         aspect_ratio="16:9", negative_prompt=None, image=None,
     )
     payload = generate.build_payload(args)
     assert payload["input"]["prompt"] == "a cat"
     assert payload["input"]["aspect_ratio"] == "16:9"
+    assert payload["input"]["num_inference_steps"] == 50
     assert payload["input"]["num_images_per_prompt"] == 2
     assert "images" not in payload["input"]
+
+
+def test_build_payload_omits_server_defaults():
+    args = SimpleNamespace(
+        prompt="a cat", resolution=None, cfg=None, steps=None, seed=42, num_images=1,
+        aspect_ratio=None, negative_prompt=None, image=None,
+    )
+    payload = generate.build_payload(args)
+    for key in ("resolution", "true_cfg_scale", "num_inference_steps", "aspect_ratio"):
+        assert key not in payload["input"]
 
 
 def test_build_payload_edit_uses_data_uri(tmp_path):
     image = tmp_path / "ref.png"
     Image.new("RGB", (8, 8)).save(image)
     args = SimpleNamespace(
-        prompt="edit", resolution=1024, cfg=1.0, seed=42, num_images=1,
+        prompt="edit", resolution=None, cfg=None, steps=None, seed=42, num_images=1,
         aspect_ratio=None, negative_prompt=None, image=[str(image)],
     )
     payload = generate.build_payload(args)

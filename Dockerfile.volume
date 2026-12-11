@@ -26,7 +26,7 @@ COPY . .
 ENV HF_HOME=/runpod-volume/huggingface-cache \
     MODEL_ROOT=/runpod-volume/models \
     OUTPUT_DIR=/runpod-volume/outputs \
-    QWEN_MODEL=2.1-turbo \
+    QWEN_MODEL=2.0 \
     QWEN_QUANTIZATION=none \
     QWEN_ALLOW_DOWNLOAD=0
 

@@ -43,15 +43,19 @@ def _headers(api_key: str) -> dict:
 def build_payload(args) -> dict:
     payload = {
         "prompt": args.prompt,
-        "resolution": args.resolution,
-        "true_cfg_scale": args.cfg,
         "seed": args.seed,
         "num_images_per_prompt": args.num_images,
     }
-    if args.aspect_ratio:
-        payload["aspect_ratio"] = args.aspect_ratio
-    if args.negative_prompt:
-        payload["negative_prompt"] = args.negative_prompt
+    # Só envia o que foi pedido: o servidor aplica o default da família.
+    for key, value in (
+        ("resolution", args.resolution),
+        ("true_cfg_scale", args.cfg),
+        ("num_inference_steps", args.steps),
+        ("aspect_ratio", args.aspect_ratio),
+        ("negative_prompt", args.negative_prompt),
+    ):
+        if value is not None:
+            payload[key] = value
 
     if args.image:
         refs = [_image_to_data_uri(path) for path in args.image]
@@ -127,11 +131,12 @@ def main() -> int:
     parser.add_argument("-o", "--out", default="outputs", help="pasta de saída (default: outputs)")
     parser.add_argument("--endpoint", default=DEFAULT_ENDPOINT, help="endpoint id")
     parser.add_argument("--api-key", default=os.getenv("RUNPOD_API_KEY"), help="default: $RUNPOD_API_KEY")
-    parser.add_argument("--resolution", type=int, default=1024)
+    parser.add_argument("--resolution", type=int, default=None, help="lado menor (só família 2.1)")
     parser.add_argument("--aspect-ratio", default=None, help="1:1, 16:9, 9:16, 4:3, 3:4, 3:2, 2:3")
+    parser.add_argument("--steps", type=int, default=None, help="default do servidor: 50 (2.0) / 8 (2.1)")
     parser.add_argument("--num-images", type=int, default=1)
     parser.add_argument("--seed", type=int, default=42, help="-1 para aleatório")
-    parser.add_argument("--cfg", type=float, default=1.0, help="true_cfg_scale (2.1 usa 1.0)")
+    parser.add_argument("--cfg", type=float, default=None, help="default do servidor: 4.0 (2.0) / 1.0 (2.1)")
     parser.add_argument("--negative-prompt", default=None)
     parser.add_argument("--image", action="append", help="referência para edição (repetível)")
     parser.add_argument("--mode", choices=["sync", "async"], default="sync")
